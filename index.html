@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Surat Bapas Jember</title>
+<style>
+:root{--navy:#0b1f4d;--emas:#f5b81c;--biru:#1d4ed8}
+*{box-sizing:border-box}body{margin:0;background:#e9eefb;color:#111827;font:14px system-ui,sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 20px;border-bottom:5px solid var(--emas);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header img{width:44px}nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+main{max-width:1000px;margin:auto;padding:20px}
+.kotak{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;overflow-x:auto;animation:masuk .3s}
+@keyframes masuk{from{opacity:0;transform:translateY(8px)}}
+form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+label{display:grid;gap:4px}input,select,textarea{font:inherit;padding:10px;border:1px solid #c5ced9;border-radius:8px;width:100%}
+input[type=checkbox]{width:auto}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 16px;background:var(--biru);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}nav button{background:transparent}nav button.on{background:var(--emas);color:var(--navy)}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top}
+.angka{display:flex;gap:12px;flex-wrap:wrap}.angka div{flex:1;background:var(--biru);color:#fff;border-radius:14px;padding:16px;margin-bottom:16px}.angka b{display:block;font-size:32px}
+.cetak{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media print{header,.layar{display:none!important}body{background:#fff;font:11px Arial}main{padding:0;max-width:none}.kotak{padding:0;animation:none;overflow:visible}.cetak{display:block}tr{break-inside:avoid}}
+</style></head><body>
+<header><img src="logo.png" alt=""><b>Persuratan Bapas Jember</b><nav id="menu"></nav></header>
+<main id="isi"></main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyTJTFAjuMMe2Ekmpfim4Ed-yirdPAWok282OpKVjlcpIyUFJwSFyIatqpgSOFgDh59/exec';
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let akun = JSON.parse(sessionStorage.getItem('akun') || 'null'), data = [], reqId = '';
+
+async function api(aksi, isi = {}) {
+  let r;
+  try {
+    r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ aksi, token: akun?.token, ...isi }) })).json();
+  } catch { throw new Error('Koneksi bermasalah. Cek riwayat dulu sebelum mengulang.'); }
+  if (!r.ok) { if (r.pesan === 'SESI_HABIS') keluar(); throw new Error(r.pesan); }
+  return r.hasil;
+}
+// kunci tombol selama proses, tampilkan error
+async function jalan(btn, fn) {
+  if (btn) btn.disabled = true;
+  try { await fn(); } catch (e) { alert(e.message); }
+  if (btn) btn.disabled = false;
+}
+function form(el, fn) { el.onsubmit = e => { e.preventDefault(); jalan(e.submitter, () => fn(Object.fromEntries(new FormData(el)), el)); }; }
+function keluar() { sessionStorage.clear(); akun = null; tampilLogin(); }
+const inp = (n, l, t = 'text', x = 'required') => `<label>${l}<input name="${n}" type="${t}" ${x}></label>`;
+const sel = (n, l, o) => `<label>${l}<select name="${n}">${o.map(v => `<option value="${v[0]}">${v[1]}</option>`).join('')}</select></label>`;
+const sifat = sel('sifat', 'Sifat', [['B','Biasa'],['P','Penting'],['S','Segera'],['R','Rahasia']]);
+const tabel = (h, rows) => `<table><tr>${h.map(v => `<th>${v}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${h.length}">Belum ada data</td></tr>`}</table>`;
+
+function tampilLogin() {
+  $('#menu').innerHTML = '';
+  $('#isi').innerHTML = `<div class="kotak"><form id="f">${inp('username','Username')}${inp('password','Password','password')}<button>Masuk</button></form></div>`;
+  form($('#f'), async d => { akun = await api('login', d); sessionStorage.setItem('akun', JSON.stringify(akun)); mulai(); });
+}
+function mulai() {
+  const admin = akun.role === 'admin';
+  const menu = admin ? { Dashboard: dashboard, 'Ambil nomor': nomor, 'Surat masuk': masuk, Rekap: rekap, Akun: akunBaru } : { 'Ambil nomor': nomor };
+  $('#menu').innerHTML = [...Object.keys(menu), 'Keluar'].map(m => `<button>${m}</button>`).join('');
+  $('#menu').querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (b.textContent === 'Keluar') return keluar();
+    $('#menu').querySelectorAll('button').forEach(x => x.className = x === b ? 'on' : '');
+    $('#isi').innerHTML = '<div class="kotak">Memuat…</div>';
+    jalan(b, menu[b.textContent]);
+  });
+  $('#menu').querySelector('button').click();
+}
+async function dashboard() {
+  data = await api('daftar');
+  const m = data.filter(s => s.arah === 'Masuk');
+  $('#isi').innerHTML = `<div class="angka">${[['Surat masuk', m.length], ['Surat keluar', data.length - m.length], ['Menunggu disposisi', m.filter(s => s.dispo === 'menunggu').length]].map(a => `<div>${a[0]}<b>${a[1]}</b></div>`).join('')}</div>
+  <div class="kotak">${tabel(['Tanggal','Nomor','Perihal','Status','Aksi'], data.slice().reverse().slice(0, 50).map(s => [s.tanggal, esc(s.nomor), esc(s.perihal),
+    esc(s.status !== 'aktif' ? s.status : s.dispo === 'terkirim' ? 'Disposisi: ' + s.tujuan + '. ' + s.instruksi : s.dispo || 'aktif'),
+    (s.arah === 'Masuk' && s.sifat !== 'R' ? `<button data-a="pesanWA" data-id="${s.id}">Kirim WA</button> <button data-a="catatDispo" data-id="${s.id}">Catat disposisi</button> ` : '') + (s.status === 'aktif' ? `<button data-a="batal" data-id="${s.id}">Batal</button>` : '')]))}</div>`;
+  $('#isi').querySelectorAll('[data-a]').forEach(b => b.onclick = () => jalan(b, async () => {
+    const { a, id } = b.dataset;
+    if (a === 'batal') { const alasan = prompt('Alasan pembatalan'); if (!alasan) return; alert(await api(a, { id, alasan })); return dashboard(); }
+    if (a === 'catatDispo') {
+      const tujuan = prompt('Diteruskan Kepala kepada siapa?'); if (!tujuan) return;
+      alert(await api(a, { id, tujuan, instruksi: prompt('Instruksi Kepala (boleh kosong)') || '' })); return dashboard();
+    }
+    const url = await api(a, { id });
+    // tautan diklik sendiri agar tidak diblokir browser
+    b.outerHTML = `<a href="${esc(url)}" target="_blank" rel="noopener">Buka WhatsApp</a>`;
+  }));
+}
+async function nomor() {
+  data = await api('daftar');
+  reqId = crypto.randomUUID();
+  $('#isi').innerHTML = `<div class="kotak"><form id="f">${sel('jenis','Jenis',[['Surat','Surat biasa'],['SK','SK']])}${inp('klas','Klasifikasi (mis. PK.01.02)')}${sel('keamanan','Keamanan',[['','Tanpa kode'],['B','B'],['R','R'],['T','T'],['SR','SR']])}${sifat}${inp('pihak','Kepada')}${inp('perihal','Perihal')}<button>Ambil nomor</button></form></div>
+  <div class="kotak">${tabel(['Tanggal','Nomor','Kepada','Perihal','Status'], data.filter(s => s.arah === 'Keluar').reverse().map(s => [s.tanggal, esc(s.nomor), esc(s.pihak), esc(s.perihal), esc(s.status)]))}</div>`;
+  form($('#f'), async d => {
+    const p = await api('pratinjau', d);
+    if (!confirm(`Perkiraan urutan ${p.kode}: ${p.urut}${p.baru ? '\nKode ini belum dipakai tahun ini, cek ejaannya.' : ''}\nAmbil nomor?`)) return;
+    alert('Nomor surat:\n' + await api('ambil', { ...d, reqId }));
+    await nomor();
+  });
+}
+const b64 = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f); });
+function masuk() {
+  $('#isi').innerHTML = `<div class="kotak"><form id="f">${inp('nomor','Nomor surat pengirim')}${inp('pihak','Instansi pengirim')}${inp('perihal','Inti perihal')}${inp('klas','Klasifikasi')}${sifat}${inp('pdf','File PDF (maks 5 MB)','file','accept="application/pdf"')}<button>Simpan</button></form></div>`;
+  form($('#f'), async (d, el) => {
+    const f = el.pdf.files[0]; delete d.pdf;
+    if (f) d.file = await b64(f);
+    alert(await api('masuk', d)); el.reset();
+  });
+}
+async function rekap() {
+  data = (await api('daftar')).filter(s => s.status === 'aktif');
+  const th = new Date().toLocaleDateString('en-CA');
+  $('#isi').innerHTML = `<div class="kotak layar"><form id="f">${inp('dari','Dari','date',`value="${th.slice(0,8)}01" required`)}${inp('sampai','Sampai','date',`value="${th}" required`)}${inp('kode','Klasifikasi (kosong = semua)','text','')}<button>Tampilkan</button><button type="button" onclick="print()">Unduh PDF</button></form></div><div class="kotak" id="lap"></div>`;
+  form($('#f'), async d => susun(d));
+  susun(Object.fromEntries(new FormData($('#f'))));
+}
+function susun(d) {
+  const kode = d.kode.trim().toUpperCase().split('.')[0];
+  const r = data.filter(s => s.tanggal >= d.dari && s.tanggal <= d.sampai && (!kode || s.kode === kode));
+  const semua = [...new Set(r.map(s => s.kode))].sort();
+  const n = (k, a) => r.filter(s => (!k || s.kode === k) && (!a || s.arah === a)).length;
+  const rinci = (a, h) => tabel(['No','Tanggal','Nomor surat',h,'Inti surat'], r.filter(s => s.arah === a).map((s, i) => [i + 1, s.tanggal, esc(s.nomor), esc(s.pihak), esc(s.perihal)]));
+  $('#lap').innerHTML = `<div class="cetak" style="border-bottom:3px solid #000;text-align:center;position:relative;padding:0 80px 8px"><img src="logo.png" alt="" style="position:absolute;left:0;width:75px">KEMENTERIAN IMIGRASI DAN PEMASYARAKATAN REPUBLIK INDONESIA<br>DIREKTORAT JENDERAL PEMASYARAKATAN<br>KANTOR WILAYAH JAWA TIMUR<br><b>BALAI PEMASYARAKATAN KELAS II JEMBER</b><br>Jl. Jawa No. 34, Kel. Sumbersari Kec. Sumbersari, Jember, Jawa Timur<br>Laman: bapasjember.kemenkumham.go.id, Pos-el: bapasjember@gmail.com</div>
+  <h3 style="text-align:center">Laporan rekapitulasi surat${kode ? ' klasifikasi ' + esc(kode) : ''}<br>${d.dari} s.d. ${d.sampai}</h3>
+  <p>Total klasifikasi: ${semua.length}</p>${tabel(['Klasifikasi','Surat masuk','Surat keluar','Jumlah'], [...semua.map(k => [k, n(k,'Masuk'), n(k,'Keluar'), n(k)]), ['<b>Total</b>', n('','Masuk'), n('','Keluar'), r.length]])}
+  <h4>Surat masuk</h4>${rinci('Masuk','Asal surat')}<h4>Surat keluar</h4>${rinci('Keluar','Tujuan surat')}
+  <div class="cetak" style="margin:30px 0 0 auto;width:240px;break-inside:avoid">Jember, ....................<br>Kepala,<br><br><br><br>....................<br>NIP</div>`;
+}
+function akunBaru() {
+  $('#isi').innerHTML = `<div class="kotak"><p>Username yang sudah ada akan diperbarui.</p><form id="f">${inp('username','Username')}${inp('nama','Nama')}${inp('password','Password (min. 8)','password')}${sel('role','Peran',[['pegawai','Pegawai'],['admin','Admin']])}${sel('aktif','Aktif',[['ya','Ya'],['tidak','Tidak']])}<button>Simpan akun</button></form></div>`;
+  form($('#f'), async (d, el) => { alert(await api('simpanUser', d)); el.reset(); });
+}
+akun ? mulai() : tampilLogin();
+</script></body></html>
